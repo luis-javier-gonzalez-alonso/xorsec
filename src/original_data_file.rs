@@ -31,6 +31,7 @@ impl OriginalDataFile {
     }
 
     pub(crate) fn write_from(&mut self, data: &mut XORBinaryFile) -> () {
+        // TODO change with custom read looping to allow for content_size limit
         copy(data.reader(), &mut self.file).expect("failed to write data file");
     }
 

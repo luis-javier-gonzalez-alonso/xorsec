@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use uuid::Uuid;
 
+const BUFFER_SIZE: usize = 1024;
+
 pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> {
     let file = File::open(original).expect("failed to open file");
     let original_data = OriginalDataFile::new(
@@ -30,24 +32,35 @@ pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> 
     // TODO here goes logic to split by chunks original_data.file into parts[*].file
     let mut reader = BufReader::new(&file);
 
-    let mut buffer_a: [u8; 1024] = [0; 1024];
-    let mut buffer_b: [u8; 1024] = [0; 1024];
+    let mut input_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+    let mut part_buffers: Vec<[u8; BUFFER_SIZE]> = Vec::new();
+    for _ in 0..parts_count {
+        part_buffers.push([0; BUFFER_SIZE]);
+    }
 
-    // TODO adapt to split in more than 2 files
     loop {
-        let count = reader.read(&mut buffer_a).expect("failed to read file");
+        let count = reader.read(&mut input_buffer).expect("failed to read file");
         if count == 0 {
             // End of file
             break;
         }
-        rng().fill_bytes(&mut buffer_b[0..count]);
 
-        for (b1, b2) in buffer_a.iter_mut().zip(buffer_b.iter()).take(count) {
+        let mut xor_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+        for i in 1..parts_count as usize {
+            rng().fill_bytes(&mut part_buffers[i][0..count]);
+            for j in 0..count {
+                xor_buffer[j] ^= part_buffers[i][j];
+            }
+        }
+
+        for (b1, b2) in input_buffer.iter_mut().zip(xor_buffer.iter()).take(count) {
             *b1 ^= *b2;
         }
 
-        parts[0].append(&buffer_a[..count]);
-        parts[1].append(&buffer_b[..count]);
+        parts[0].append(&input_buffer[..count]);
+        for i in 1..parts_count as usize {
+            parts[i].append(&part_buffers[i][..count]);
+        }
     }
 
     parts
@@ -185,7 +198,7 @@ mod tests {
 
     #[test]
     fn test_split_and_merge() {
-        let parts = split_file(format!("{FOLDER}/example1.txt").as_str(), 2);
+        let parts = split_file(format!("{FOLDER}/example1.txt").as_str(), 3);
 
         let vec: Vec<String> = parts
             .iter()
