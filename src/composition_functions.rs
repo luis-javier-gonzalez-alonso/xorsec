@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use uuid::Uuid;
 
-const BUFFER_SIZE: usize = 1024;
+pub(crate) const BUFFER_SIZE: usize = 512 * 1024; // 512KB buffers
 
 pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> {
     let file = File::open(original).expect("failed to open file");
@@ -29,15 +29,14 @@ pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> 
         ))
     }
 
-    // TODO here goes logic to split by chunks original_data.file into parts[*].file
     let mut reader = BufReader::new(&file);
-
     let mut input_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
     let mut part_buffers: Vec<[u8; BUFFER_SIZE]> = Vec::new();
     for _ in 0..parts_count {
         part_buffers.push([0; BUFFER_SIZE]);
     }
 
+    // logic to split by chunks original_data.file into parts[*].file
     loop {
         let count = reader.read(&mut input_buffer).expect("failed to read file");
         if count == 0 {
@@ -89,7 +88,7 @@ pub(crate) fn merge_files(original: &str, part_names: Vec<String>) -> OriginalDa
         File::create(original).expect("failed to create file"),
     );
 
-    // TODO here goes logic to merge back by chunks all of parts[*].file into original_data.file
+    // logic to merge back by chunks all of parts[*].file into original_data.file
     let option = parts.into_iter().reduce(|a, b| a ^ b);
     original_data.write_from(&mut option.expect("failed to merge parts"));
 

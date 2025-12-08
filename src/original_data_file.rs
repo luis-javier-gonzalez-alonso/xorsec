@@ -1,6 +1,7 @@
+use crate::composition_functions::BUFFER_SIZE;
 use crate::xor_binary_file::XORBinaryFile;
 use std::fs::File;
-use std::io::copy;
+use std::io::{Read, Write};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -31,8 +32,22 @@ impl OriginalDataFile {
     }
 
     pub(crate) fn write_from(&mut self, data: &mut XORBinaryFile) -> () {
-        // TODO change with custom read looping to allow for content_size limit
-        copy(data.reader(), &mut self.file).expect("failed to write data file");
+        let reader = data.reader();
+        let mut output_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+
+        loop {
+            let count = reader
+                .read(&mut output_buffer)
+                .expect("failed to read file");
+            if count == 0 {
+                // End of file
+                break;
+            }
+
+            self.file
+                .write(&output_buffer[..count])
+                .expect("failed to write file");
+        }
     }
 
     pub(crate) fn file_id(&self) -> Uuid {
