@@ -26,6 +26,14 @@ struct Args {
     /// Files to join
     #[arg(short, long, num_args = 0..)]
     merge: Vec<String>,
+
+    //// TODO Binary files magic number (must match for split and merge)
+    // #[arg(long, default_value = "XORBin")]
+    // magic_number: String,
+
+    //// TODO Verify operation with checksum
+    // #[arg(short, long, default_value_t = true)]
+    // verify: bool,
 }
 
 fn main() {

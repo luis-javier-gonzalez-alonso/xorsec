@@ -1,20 +1,12 @@
 use crate::original_data_file::OriginalDataFile;
 use crate::xor_binary_file::XORBinaryFile;
-use itertools::Itertools;
 use rand::{RngCore, rng};
-// use std::fs;
-use std::fs::File;
-use std::io::{BufReader, Read};
 use uuid::Uuid;
 
 pub(crate) const BUFFER_SIZE: usize = 512 * 1024; // 512KB buffers
 
 pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> {
-    let file = File::open(original).expect("failed to open file");
-    let original_data = OriginalDataFile::new(
-        Uuid::new_v4(),
-        file.try_clone().expect("failed to clone file"),
-    );
+    let mut original_data = OriginalDataFile::load(original);
     // let content_size = fs::metadata(original)
     //     .expect("failed to get metadata")
     //     .len();
@@ -29,7 +21,6 @@ pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> 
         ))
     }
 
-    let mut reader = BufReader::new(&file);
     let mut input_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
     let mut part_buffers: Vec<[u8; BUFFER_SIZE]> = Vec::new();
     for _ in 0..parts_count {
@@ -38,7 +29,7 @@ pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> 
 
     // logic to split by chunks original_data.file into parts[*].file
     loop {
-        let count = reader.read(&mut input_buffer).expect("failed to read file");
+        let count = original_data.read(&mut input_buffer);
         if count == 0 {
             // End of file
             break;
@@ -52,13 +43,16 @@ pub(crate) fn split_file(original: &str, parts_count: u8) -> Vec<XORBinaryFile> 
             }
         }
 
-        for (b1, b2) in input_buffer.iter_mut().zip(xor_buffer.iter()).take(count) {
-            *b1 ^= *b2;
+        for j in 0..count {
+            input_buffer[j] ^= xor_buffer[j];
         }
+        // for (b1, b2) in input_buffer.iter_mut().zip(xor_buffer.iter()).take(count) {
+        //     *b1 ^= *b2;
+        // }
 
-        parts[0].append(&input_buffer[..count]);
+        parts[0].write(&input_buffer[..count]);
         for i in 1..parts_count as usize {
-            parts[i].append(&part_buffers[i][..count]);
+            parts[i].write(&part_buffers[i][..count]);
         }
     }
 
@@ -83,14 +77,30 @@ pub(crate) fn merge_files(original: &str, part_names: Vec<String>) -> OriginalDa
     check_part_ids(&file_id, &parts.iter().map(|part| part.part_id()).collect())
         .expect("failed verification of parts");
 
-    let mut original_data = OriginalDataFile::new(
-        file_id,
-        File::create(original).expect("failed to create file"),
-    );
+    let mut original_data = OriginalDataFile::create(original, file_id);
 
     // logic to merge back by chunks all of parts[*].file into original_data.file
-    let option = parts.into_iter().reduce(|a, b| a ^ b);
-    original_data.write_from(&mut option.expect("failed to merge parts"));
+    // let mut total_bytes_copied: u64 = 0;
+    // while total_bytes_copied < content_size {
+    let mut count: usize = usize::MAX;
+    loop {
+        if count == 0 {
+            // End of file
+            break;
+        }
+
+        let mut xor_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+        let mut input_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+        for part in parts.iter_mut() {
+            count = part.read(&mut input_buffer);
+            for j in 0..count {
+                xor_buffer[j] ^= input_buffer[j];
+            }
+        }
+
+        original_data.write(&xor_buffer[..count]);
+        // total_bytes_copied += count as u64;
+    }
 
     original_data
 }
