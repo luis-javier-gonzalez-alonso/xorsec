@@ -77,6 +77,7 @@ pub struct CommonArgs {
     /// incur more system calls.  The default value is `65536` (64 KiB),
     /// which is a good compromise for most systems.
     #[arg(long, value_name = "SIZE", default_value_t = 65_536)]
+    // TODO add validation, should be at least 1KiB and under 5Mib
     buffer_size: usize,
 }
 

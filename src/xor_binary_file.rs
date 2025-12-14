@@ -141,7 +141,7 @@ mod tests {
         println!("{created:?} // {loaded:?}");
 
         let mut buffer = [0u8; 1024];
-        let count = loaded.read(buffer.as_mut());
+        let count = loaded.read(&mut buffer);
         let read = String::from_utf8(buffer[0..count].to_vec()).unwrap();
         println!("read value = {}", read);
         assert_eq!(read, "hello");
