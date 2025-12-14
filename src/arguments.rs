@@ -18,6 +18,30 @@ use clap::{ArgAction, Args, Parser, Subcommand};
                   original file cannot be reconstructed."
 )]
 pub struct Cli {
+    #[command(flatten)]
+    pub(crate) common: CommonArgs,
+
+    /// Sub‑commands for splitting and merging files.
+    #[command(subcommand)]
+    pub(crate) command: Commands,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// Split a file into multiple XOR‑encrypted parts.
+    ///
+    /// All parts must be present for a successful merge.
+    Split(SplitArgs),
+
+    /// Merge multiple XOR‑encrypted parts into a single file.
+    ///
+    /// The program verifies the checksum of the merged file unless the
+    /// `--no-verify` flag is used.
+    Merge(MergeArgs),
+}
+
+#[derive(Args)]
+pub struct CommonArgs {
     /// Magic number used to identify XOR binary files.
     ///
     /// The same magic number must be used when splitting and when merging.
@@ -54,27 +78,9 @@ pub struct Cli {
     /// which is a good compromise for most systems.
     #[arg(long, value_name = "SIZE", default_value_t = 65_536)]
     pub(crate) buffer_size: usize,
-
-    /// Sub‑commands for splitting and merging files.
-    #[command(subcommand)]
-    pub(crate) command: Commands,
 }
 
-#[derive(Subcommand)]
-pub enum Commands {
-    /// Split a file into multiple XOR‑encrypted parts.
-    ///
-    /// All parts must be present for a successful merge.
-    Split(SplitArgs),
-
-    /// Merge multiple XOR‑encrypted parts into a single file.
-    ///
-    /// The program verifies the checksum of the merged file unless the
-    /// `--no-verify` flag is used.
-    Merge(MergeArgs),
-}
-
-#[derive(Args, Debug)]
+#[derive(Args)]
 pub struct SplitArgs {
     /// Number of parts to split the original file into.
     ///
@@ -86,7 +92,7 @@ pub struct SplitArgs {
     pub(crate) file: String,
 }
 
-#[derive(Args, Debug)]
+#[derive(Args)]
 pub struct MergeArgs {
     /// Name of the merged output file.
     ///

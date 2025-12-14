@@ -10,28 +10,31 @@ use composition_functions::{merge_files, split_file};
 fn main() {
     let cli = Cli::parse();
 
-    if cli.verbose > 2 {
+    if cli.common.verbose > 2 {
         println!(
             "magic:{} no-verify:{} verbose:{} progress:{}",
-            cli.magic_number, cli.no_verify, cli.verbose, cli.progress_bar
+            cli.common.magic_number,
+            cli.common.no_verify,
+            cli.common.verbose,
+            cli.common.progress_bar
         );
     }
 
     match &cli.command {
         Merge(args) => {
-            if cli.verbose > 1 {
+            if cli.common.verbose > 1 {
                 println!("merge of files [{:?}] into '{}'", args.files, args.output);
             }
-            merge_files(args.output.as_str(), args.files.to_vec());
+            merge_files(&cli.common, args);
         }
         Split(args) => {
-            if cli.verbose > 1 {
+            if cli.common.verbose > 1 {
                 println!(
                     "split of file '{:?}' into '{}' parts",
                     args.file, args.parts
                 );
             }
-            split_file(args.file.as_str(), args.parts);
+            split_file(&cli.common, args);
         }
     }
 }

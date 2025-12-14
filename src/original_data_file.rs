@@ -4,19 +4,27 @@ use uuid::Uuid;
 
 #[derive(Debug)]
 pub(crate) struct OriginalDataFile {
+    file_name: String,
     file_id: Uuid,
     file: File,
+    // metadata: Metadata,
 }
 
 impl OriginalDataFile {
-    pub(crate) fn create(file_name: &str, file_id: Uuid) -> Self {
-        let file = File::create(file_name).expect("failed to create file");
-        Self { file_id, file }
+    pub(crate) fn create(file_name: String, file_id: Uuid) -> Self {
+        let file = File::create(file_name.as_str()).expect("failed to create file");
+        Self {
+            file_name,
+            file_id,
+            file,
+        }
     }
 
-    pub(crate) fn load(file_name: &str) -> Self {
-        let file = File::open(file_name).expect("failed to pen file");
+    pub(crate) fn load(file_name: String) -> Self {
+        // let metadata = metadata(file_name.as_str()).expect("failed to get metadata");
+        let file = File::open(file_name.as_str()).expect("failed to open file");
         Self {
+            file_name,
             file_id: Uuid::new_v4(),
             file,
         }
