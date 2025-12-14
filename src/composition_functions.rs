@@ -4,14 +4,10 @@ use crate::xor_binary_file::XORBinaryFile;
 use indicatif::ProgressBar;
 use rand::{RngCore, rng};
 use std::collections::HashSet;
-use std::fs::metadata;
 use uuid::Uuid;
 
 pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Vec<XORBinaryFile> {
     let mut original_data = OriginalDataFile::load(split_args.file());
-    let content_size = metadata(split_args.file())
-        .expect("failed to get metadata")
-        .len();
 
     let mut parts: Vec<XORBinaryFile> = Vec::new();
     for part_id in generate_part_ids(original_data.file_id(), split_args.parts_count()) {
@@ -19,7 +15,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
             format!("{}_{}.xorbin", split_args.file(), part_id).as_str(),
             original_data.file_id().clone(),
             part_id,
-            // content_size,
+            original_data.content_size(),
         ))
     }
 
@@ -28,7 +24,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
 
     // logic to split by chunks original_data.file into parts[*].file
     let progress_bar = match common_args.progress_bar() {
-        true => Some(ProgressBar::new(content_size)),
+        true => Some(ProgressBar::new(original_data.content_size())),
         false => None,
     };
     loop {
@@ -79,25 +75,27 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
     let mut input_buffer: Vec<u8> = vec![0; common_args.buffer_size()];
 
     // logic to merge back by chunks all of parts[*].file into original_data.file
-    // let mut total_bytes_copied: u64 = 0;
-    // while total_bytes_copied < content_size {
-    let mut bytes_read: usize = common_args.buffer_size();
-    loop {
+    let mut bytes_pending: u64 = parts[0].content_size();
+    let mut bytes_read: usize;
+    while bytes_pending > 0 {
+        if bytes_pending >= common_args.buffer_size() as u64 {
+            bytes_read = common_args.buffer_size();
+        } else {
+            bytes_read = bytes_pending as usize;
+        }
         for part in parts.iter_mut() {
-            bytes_read = part.read(input_buffer.as_mut_slice());
+            let read = part.read(&mut input_buffer[..bytes_read]);
+            if read == 0 {
+                panic!("Size smaller than expected");
+            }
             for j in 0..bytes_read {
                 xor_buffer[j] ^= input_buffer[j];
             }
         }
 
-        if bytes_read == 0 {
-            // End of file
-            break;
-        }
-
         original_data.write(&xor_buffer[..bytes_read]);
         xor_buffer.fill(0);
-        // total_bytes_copied += count as u64;
+        bytes_pending -= bytes_read as u64;
     }
 
     original_data

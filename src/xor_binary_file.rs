@@ -10,7 +10,7 @@ pub struct XORBinaryFile {
     // magic_number: String,
     file_id: Uuid,
     part_id: Uuid,
-    // content_size: u64,
+    content_size: u64,
     file: File,
 }
 
@@ -19,32 +19,32 @@ impl XORBinaryFile {
         file_name: &str,
         file_id: Uuid,
         part_id: Uuid,
-        // content_size: u64,
+        content_size: u64,
     ) -> XORBinaryFile {
         let mut file = File::create(file_name).expect("failed to create file");
 
-        Self::write_metadata(file_id, part_id, /*content_size,*/ &mut file);
+        Self::write_metadata(&mut file, file_id, part_id, content_size);
 
         XORBinaryFile {
             file_name: file_name.to_string(),
             // magic_number: String::from("XORBin"),
             file_id,
             part_id,
-            // content_size,
+            content_size,
             file,
         }
     }
 
     pub fn load(file_name: &str) -> XORBinaryFile {
         let mut file = File::open(file_name).expect("failed to open file");
-        let (file_id, part_id /*, content_size*/) = Self::read_metadata(&mut file);
+        let (file_id, part_id, content_size) = Self::read_metadata(&mut file);
 
         XORBinaryFile {
             file_name: file_name.to_string(),
             // magic_number: String::from("XORBin"),
             file_id,
             part_id,
-            // content_size,
+            content_size,
             file,
         }
     }
@@ -69,7 +69,11 @@ impl XORBinaryFile {
         &self.part_id
     }
 
-    fn write_metadata(file_id: Uuid, part_id: Uuid, /*content_size: u64,*/ file: &mut File) {
+    pub fn content_size(&self) -> u64 {
+        self.content_size
+    }
+
+    fn write_metadata(file: &mut File, file_id: Uuid, part_id: Uuid, content_size: u64) {
         file.write(&DEFAULT_MAGIC_NUMBER)
             .expect("failed to write file");
 
@@ -79,11 +83,11 @@ impl XORBinaryFile {
         file.write(part_id.as_bytes().as_ref())
             .expect("failed to write file");
 
-        // file.write(content_size.to_be_bytes().as_ref())
-        //     .expect("failed to write file");
+        file.write(content_size.to_be_bytes().as_ref())
+            .expect("failed to write file");
     }
 
-    fn read_metadata(file: &mut File) -> (Uuid, Uuid /*, u64*/) {
+    fn read_metadata(file: &mut File) -> (Uuid, Uuid, u64) {
         let mut magic_number: [u8; 6] = [0; 6];
         file.read(&mut magic_number).expect("failed to read file");
         if &magic_number != &DEFAULT_MAGIC_NUMBER {
@@ -96,13 +100,13 @@ impl XORBinaryFile {
         let mut part_id: [u8; 16] = [0; 16];
         file.read(&mut part_id).expect("failed to read file");
 
-        // let mut content_size: [u8; 8] = [0; 8];
-        // file.read(&mut content_size).expect("failed to read file");
+        let mut content_size: [u8; 8] = [0; 8];
+        file.read(&mut content_size).expect("failed to read file");
 
         (
             Uuid::from_slice(&file_id).unwrap(),
             Uuid::from_slice(&part_id).unwrap(),
-            // u64::from_be_bytes(content_size),
+            u64::from_be_bytes(content_size),
         )
     }
 }
@@ -114,11 +118,8 @@ mod tests {
 
     #[test]
     fn test_metadata() {
-        let created = XORBinaryFile::create(
-            "/tmp/create-001.xorbin",
-            Uuid::new_v4(),
-            Uuid::new_v4(), /*, 0*/
-        );
+        let created =
+            XORBinaryFile::create("/tmp/create-001.xorbin", Uuid::new_v4(), Uuid::new_v4(), 0);
         let loaded = XORBinaryFile::load("/tmp/create-001.xorbin");
 
         println!("{created:?} // {loaded:?}");
@@ -129,11 +130,8 @@ mod tests {
 
     #[test]
     fn test_data() {
-        let mut created = XORBinaryFile::create(
-            "/tmp/create-002.xorbin",
-            Uuid::new_v4(),
-            Uuid::new_v4(), /*, 5*/
-        );
+        let mut created =
+            XORBinaryFile::create("/tmp/create-002.xorbin", Uuid::new_v4(), Uuid::new_v4(), 5);
         created.write("hello".as_bytes());
 
         let mut loaded = XORBinaryFile::load("/tmp/create-002.xorbin");

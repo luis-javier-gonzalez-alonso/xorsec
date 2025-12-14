@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{File, metadata};
 use std::io::{Read, Write};
 use uuid::Uuid;
 
@@ -6,8 +6,8 @@ use uuid::Uuid;
 pub struct OriginalDataFile {
     file_name: String,
     file_id: Uuid,
+    content_size: u64,
     file: File,
-    // metadata: Metadata,
 }
 
 impl OriginalDataFile {
@@ -16,16 +16,18 @@ impl OriginalDataFile {
         Self {
             file_name: file_name.to_string(),
             file_id: file_id.clone(),
+            content_size: 0,
             file,
         }
     }
 
     pub fn load(file_name: &str) -> Self {
-        // let metadata = metadata(file_name.as_str()).expect("failed to get metadata");
+        let content_size = metadata(file_name).expect("failed to get metadata").len();
         let file = File::open(file_name).expect("failed to open file");
         Self {
             file_name: file_name.to_string(),
             file_id: Uuid::new_v4(),
+            content_size,
             file,
         }
     }
@@ -44,5 +46,9 @@ impl OriginalDataFile {
 
     pub fn file_id(&self) -> &Uuid {
         &self.file_id
+    }
+
+    pub fn content_size(&self) -> u64 {
+        self.content_size
     }
 }
