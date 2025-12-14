@@ -1,81 +1,30 @@
+mod arguments;
 mod composition_functions;
 mod original_data_file;
 mod xor_binary_file;
 
-use crate::composition_functions::{merge_files, split_file};
-use clap::ArgAction;
-use clap::{Args, Parser, Subcommand};
-
-#[derive(Parser)]
-#[command(version, about, long_about = None)]
-// #[command(propagate_version = true)]
-struct Cli {
-    //// TODO Binary files magic number (must match for split and merge)
-    #[arg(long, default_value = "XORBin")]
-    magic_number: String,
-
-    //// TODO Verify operation completion with data checksum
-    #[arg(long, action = ArgAction::SetFalse)]
-    verify: bool,
-
-    //// TODO Print additional information during processing
-    #[arg(short, long, action=ArgAction::Count)]
-    verbose: u8,
-
-    //// TODO Show progress bar during processing
-    #[arg(long, action)]
-    progress_bar: bool,
-
-    #[command(subcommand)]
-    command: Commands,
-}
-
-#[derive(Subcommand)]
-enum Commands {
-    /// Adds files to myapp
-    Split(SplitArgs),
-    Merge(MergeArgs),
-}
-
-// Command short description
-#[derive(Args, Debug)]
-struct SplitArgs {
-    /// Number of files to split original into
-    #[arg(short, long, default_value_t = 2)]
-    parts: u8,
-
-    /// Original file name
-    file: String,
-}
-
-/// Other command short description
-#[derive(Args, Debug)]
-struct MergeArgs {
-    /// Name of the merged file
-    #[arg(short, long, default_value = "merge_output")]
-    output: String,
-    /// Parts to merge
-    files: Vec<String>,
-}
+use arguments::{Cli, Commands::Merge, Commands::Split};
+use clap::Parser;
+use composition_functions::{merge_files, split_file};
 
 fn main() {
     let cli = Cli::parse();
 
     if cli.verbose > 2 {
         println!(
-            "magic:{} verify:{} verbose:{} progress:{}",
-            cli.magic_number, cli.verify, cli.verbose, cli.progress_bar
+            "magic:{} no-verify:{} verbose:{} progress:{}",
+            cli.magic_number, cli.no_verify, cli.verbose, cli.progress_bar
         );
     }
 
     match &cli.command {
-        Commands::Merge(args) => {
+        Merge(args) => {
             if cli.verbose > 1 {
                 println!("merge of files [{:?}] into '{}'", args.files, args.output);
             }
             merge_files(args.output.as_str(), args.files.to_vec());
         }
-        Commands::Split(args) => {
+        Split(args) => {
             if cli.verbose > 1 {
                 println!(
                     "split of file '{:?}' into '{}' parts",
