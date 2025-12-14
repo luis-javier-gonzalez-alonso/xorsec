@@ -88,7 +88,7 @@ impl XORBinaryFile {
         let mut part_id: [u8; 16] = [0; 16];
         file.read(&mut part_id).expect("failed to read file");
 
-        let mut content_size: [u8; 8] = [0; 8];
+        // let mut content_size: [u8; 8] = [0; 8];
         // file.read(&mut content_size).expect("failed to read file");
 
         (

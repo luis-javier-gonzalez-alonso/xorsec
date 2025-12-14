@@ -3,56 +3,101 @@ mod original_data_file;
 mod xor_binary_file;
 
 use crate::composition_functions::{merge_files, split_file};
-use clap::Parser;
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
-use std::fs::write;
-use std::fs::{File, read};
-use std::io::{Read, Write};
-use std::iter::{Map, Zip};
-use std::slice::Iter;
+use clap::ArgAction;
+use clap::{Args, Parser, Subcommand};
 
-#[derive(Parser, Debug)]
+#[derive(Parser)]
 #[command(version, about, long_about = None)]
-struct Args {
-    /// Original file name
-    #[arg(short, long)]
-    file_name: String,
+// #[command(propagate_version = true)]
+struct Cli {
+    //// TODO Binary files magic number (must match for split and merge)
+    #[arg(long, default_value = "XORBin")]
+    magic_number: String,
 
+    //// TODO Verify operation completion with data checksum
+    #[arg(long, action = ArgAction::SetFalse)]
+    verify: bool,
+
+    //// TODO Print additional information during processing
+    #[arg(short, long, action=ArgAction::Count)]
+    verbose: u8,
+
+    //// TODO Show progress bar during processing
+    #[arg(long, action)]
+    progress_bar: bool,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Adds files to myapp
+    Split(SplitArgs),
+    Merge(MergeArgs),
+}
+
+// Command short description
+#[derive(Args, Debug)]
+struct SplitArgs {
     /// Number of files to split original into
     #[arg(short, long, default_value_t = 2)]
     parts: u8,
 
-    /// Files to join
-    #[arg(short, long, num_args = 0..)]
-    merge: Vec<String>,
+    /// Original file name
+    file: String,
+}
 
-    //// TODO Binary files magic number (must match for split and merge)
-    // #[arg(long, default_value = "XORBin")]
-    // magic_number: String,
-
-    //// TODO Verify operation with checksum
-    // #[arg(short, long, default_value_t = true)]
-    // verify: bool,
+/// Other command short description
+#[derive(Args, Debug)]
+struct MergeArgs {
+    /// Name of the merged file
+    #[arg(short, long, default_value = "merge_output")]
+    output: String,
+    /// Parts to merge
+    files: Vec<String>,
 }
 
 fn main() {
-    let args = Args::parse();
+    let cli = Cli::parse();
 
-    if !args.merge.is_empty() {
-        merge_files(args.file_name.as_str(), args.merge);
-        return;
+    if cli.verbose > 2 {
+        println!(
+            "magic:{} verify:{} verbose:{} progress:{}",
+            cli.magic_number, cli.verify, cli.verbose, cli.progress_bar
+        );
     }
 
-    split_file(args.file_name.as_str(), args.parts);
+    match &cli.command {
+        Commands::Merge(args) => {
+            if cli.verbose > 1 {
+                println!("merge of files [{:?}] into '{}'", args.files, args.output);
+            }
+            merge_files(args.output.as_str(), args.files.to_vec());
+        }
+        Commands::Split(args) => {
+            if cli.verbose > 1 {
+                println!(
+                    "split of file '{:?}' into '{}' parts",
+                    args.file, args.parts
+                );
+            }
+            split_file(args.file.as_str(), args.parts);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    // Note this useful idiom: importing names from outer (for mod tests) scope.
-    use super::*;
-
     const FOLDER: &str = "/Users/javi/workspace/sources/learn_rust/XORSec/data";
+
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
+    use std::fs::write;
+    use std::fs::{File, read};
+    use std::io::Read;
+    use std::iter::{Map, Zip};
+    use std::slice::Iter;
 
     #[test]
     fn example() {
