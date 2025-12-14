@@ -1,15 +1,17 @@
 use crate::arguments::{CommonArgs, MergeArgs, SplitArgs};
 use crate::original_data_file::OriginalDataFile;
 use crate::xor_binary_file::XORBinaryFile;
+use indicatif::ProgressBar;
 use rand::{RngCore, rng};
 use std::collections::HashSet;
+use std::fs::metadata;
 use uuid::Uuid;
 
 pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Vec<XORBinaryFile> {
     let mut original_data = OriginalDataFile::load(split_args.file());
-    // let content_size = fs::metadata(original)
-    //     .expect("failed to get metadata")
-    //     .len();
+    let content_size = metadata(split_args.file())
+        .expect("failed to get metadata")
+        .len();
 
     let mut parts: Vec<XORBinaryFile> = Vec::new();
     for part_id in generate_part_ids(original_data.file_id(), split_args.parts_count()) {
@@ -25,11 +27,20 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
     let mut xor_buffer: Vec<u8> = vec![0; common_args.buffer_size()];
 
     // logic to split by chunks original_data.file into parts[*].file
+    let progress_bar = match common_args.progress_bar() {
+        true => Some(ProgressBar::new(content_size)),
+        false => None,
+    };
     loop {
         let bytes_read = original_data.read(&mut xor_buffer);
         if bytes_read == 0 {
             // End of file
             break;
+        }
+
+        match &progress_bar {
+            Some(bar) => bar.inc(bytes_read as u64),
+            None => {}
         }
 
         for i in 1..split_args.parts_count() as usize {
@@ -40,6 +51,10 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
             }
         }
         parts[0].write(&xor_buffer[..bytes_read]);
+    }
+    match &progress_bar {
+        Some(bar) => bar.finish(),
+        None => {}
     }
 
     parts
