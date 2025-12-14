@@ -45,6 +45,16 @@ pub struct Cli {
     #[arg(long, action)]
     pub(crate) progress_bar: bool,
 
+    /// Size of the I/O buffers used for split / merge operations.
+    ///
+    /// The program reads from and writes to files in chunks of this many
+    /// bytes. A larger buffer typically improves throughput but consumes
+    /// more memory, while a smaller buffer uses less memory but may
+    /// incur more system calls.  The default value is `65536` (64 KiB),
+    /// which is a good compromise for most systems.
+    #[arg(long, value_name = "SIZE", default_value_t = 65_536)]
+    pub(crate) buffer_size: usize,
+
     /// Sub‑commands for splitting and merging files.
     #[command(subcommand)]
     pub(crate) command: Commands,
