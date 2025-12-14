@@ -5,7 +5,7 @@ use uuid::Uuid;
 const DEFAULT_MAGIC_NUMBER: &[u8] = "XORBin".as_bytes();
 
 #[derive(Debug)]
-pub(crate) struct XORBinaryFile {
+pub struct XORBinaryFile {
     file_name: String,
     // magic_number: String,
     file_id: Uuid,
@@ -15,18 +15,18 @@ pub(crate) struct XORBinaryFile {
 }
 
 impl XORBinaryFile {
-    pub(crate) fn create(
-        file_name: String,
+    pub fn create(
+        file_name: &str,
         file_id: Uuid,
         part_id: Uuid,
         // content_size: u64,
     ) -> XORBinaryFile {
-        let mut file = File::create(file_name.as_str()).expect("failed to create file");
+        let mut file = File::create(file_name).expect("failed to create file");
 
         Self::write_metadata(file_id, part_id, /*content_size,*/ &mut file);
 
         XORBinaryFile {
-            file_name,
+            file_name: file_name.to_string(),
             // magic_number: String::from("XORBin"),
             file_id,
             part_id,
@@ -35,12 +35,12 @@ impl XORBinaryFile {
         }
     }
 
-    pub(crate) fn load(file_name: String) -> XORBinaryFile {
-        let mut file = File::open(file_name.as_str()).expect("failed to open file");
+    pub fn load(file_name: &str) -> XORBinaryFile {
+        let mut file = File::open(file_name).expect("failed to open file");
         let (file_id, part_id /*, content_size*/) = Self::read_metadata(&mut file);
 
         XORBinaryFile {
-            file_name,
+            file_name: file_name.to_string(),
             // magic_number: String::from("XORBin"),
             file_id,
             part_id,
@@ -49,24 +49,24 @@ impl XORBinaryFile {
         }
     }
 
-    pub(crate) fn read(&mut self, buffer: &mut [u8]) -> usize {
+    pub fn read(&mut self, buffer: &mut [u8]) -> usize {
         self.file.read(buffer).expect("failed to read file")
     }
 
-    pub(crate) fn write(&mut self, buffer: &[u8]) -> () {
+    pub fn write(&mut self, buffer: &[u8]) -> () {
         self.file.write(buffer).expect("failed to write file");
     }
 
-    pub(crate) fn file_name(&self) -> &str {
+    pub fn file_name(&self) -> &str {
         self.file_name.as_str()
     }
 
-    pub(crate) fn file_id(&self) -> Uuid {
-        self.file_id
+    pub fn file_id(&self) -> &Uuid {
+        &self.file_id
     }
 
-    pub(crate) fn part_id(&self) -> Uuid {
-        self.part_id
+    pub fn part_id(&self) -> &Uuid {
+        &self.part_id
     }
 
     fn write_metadata(file_id: Uuid, part_id: Uuid, /*content_size: u64,*/ file: &mut File) {
@@ -115,11 +115,11 @@ mod tests {
     #[test]
     fn test_metadata() {
         let created = XORBinaryFile::create(
-            "/tmp/create-001.xorbin".to_string(),
+            "/tmp/create-001.xorbin",
             Uuid::new_v4(),
             Uuid::new_v4(), /*, 0*/
         );
-        let loaded = XORBinaryFile::load("/tmp/create-001.xorbin".to_string());
+        let loaded = XORBinaryFile::load("/tmp/create-001.xorbin");
 
         println!("{created:?} // {loaded:?}");
 
@@ -130,13 +130,13 @@ mod tests {
     #[test]
     fn test_data() {
         let mut created = XORBinaryFile::create(
-            "/tmp/create-002.xorbin".to_string(),
+            "/tmp/create-002.xorbin",
             Uuid::new_v4(),
             Uuid::new_v4(), /*, 5*/
         );
         created.write("hello".as_bytes());
 
-        let mut loaded = XORBinaryFile::load("/tmp/create-002.xorbin".to_string());
+        let mut loaded = XORBinaryFile::load("/tmp/create-002.xorbin");
 
         println!("{created:?} // {loaded:?}");
 

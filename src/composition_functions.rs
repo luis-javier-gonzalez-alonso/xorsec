@@ -2,23 +2,22 @@ use crate::arguments::{CommonArgs, MergeArgs, SplitArgs};
 use crate::original_data_file::OriginalDataFile;
 use crate::xor_binary_file::XORBinaryFile;
 use rand::{RngCore, rng};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 pub(crate) const BUFFER_SIZE: usize = 512 * 1024; // 512KB buffers
 
 pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Vec<XORBinaryFile> {
-    let original = split_args.file.clone();
-    let mut original_data = OriginalDataFile::load(original.clone());
-    let parts_count: u8 = split_args.parts;
+    let mut original_data = OriginalDataFile::load(split_args.file());
     // let content_size = fs::metadata(original)
     //     .expect("failed to get metadata")
     //     .len();
 
     let mut parts: Vec<XORBinaryFile> = Vec::new();
-    for part_id in generate_part_ids(&original_data.file_id(), parts_count) {
+    for part_id in generate_part_ids(original_data.file_id(), split_args.parts_count()) {
         parts.push(XORBinaryFile::create(
-            format!("{original}_{part_id}.xorbin"),
-            original_data.file_id(),
+            format!("{}_{}.xorbin", split_args.file(), part_id).as_str(),
+            original_data.file_id().clone(),
             part_id,
             // content_size,
         ))
@@ -26,7 +25,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
 
     let mut input_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
     let mut part_buffers: Vec<[u8; BUFFER_SIZE]> = Vec::new();
-    for _ in 0..parts_count {
+    for _ in 0..split_args.parts_count() {
         part_buffers.push([0; BUFFER_SIZE]);
     }
 
@@ -39,7 +38,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
         }
 
         let mut xor_buffer: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
-        for i in 1..parts_count as usize {
+        for i in 1..split_args.parts_count() as usize {
             rng().fill_bytes(&mut part_buffers[i][0..count]);
             for j in 0..count {
                 xor_buffer[j] ^= part_buffers[i][j];
@@ -54,7 +53,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
         // }
 
         parts[0].write(&input_buffer[..count]);
-        for i in 1..parts_count as usize {
+        for i in 1..split_args.parts_count() as usize {
             parts[i].write(&part_buffers[i][..count]);
         }
     }
@@ -69,19 +68,13 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
     // }
 
     let mut parts: Vec<XORBinaryFile> = Vec::new();
-
-    for part_name in merge_args.files.clone() {
+    for part_name in merge_args.files() {
         parts.push(XORBinaryFile::load(part_name))
     }
 
-    // This is the aggregation validation:
-    // - same original_file
-    // - we have all parts
-    let file_id = parts.get(0).unwrap().file_id();
-    check_part_ids(&file_id, &parts.iter().map(|part| part.part_id()).collect())
-        .expect("failed verification of parts");
+    validate_parts(&parts).expect("failed verification of parts");
 
-    let mut original_data = OriginalDataFile::create(merge_args.output.clone(), file_id);
+    let mut original_data = OriginalDataFile::create(merge_args.output(), parts[0].file_id());
 
     // logic to merge back by chunks all of parts[*].file into original_data.file
     // let mut total_bytes_copied: u64 = 0;
@@ -131,13 +124,46 @@ fn check_part_ids(file_id: &Uuid, part_ids: &Vec<Uuid>) -> Result<(), String> {
     }
 }
 
+fn validate_parts(parts: &Vec<XORBinaryFile>) -> Result<(), &str> {
+    let file_ids = parts
+        .iter()
+        .map(|part| part.file_id())
+        .fold(HashSet::new(), |mut s, v| {
+            s.insert(v);
+            s
+        });
+    if file_ids.len() > 1 {
+        return Err("original file is not the same");
+    }
+
+    let part_ids: Vec<&Uuid> = parts.iter().map(|part| part.part_id()).collect();
+    match xor_part_ids2(part_ids) {
+        Some(merged_id) => {
+            if file_ids.contains(&merged_id) {
+                Ok(())
+            } else {
+                Err("parts do not add to the original")
+            }
+        }
+        None => Err("invalid parts"),
+    }
+}
+
+fn xor_part_ids2(part_ids: Vec<&Uuid>) -> Option<Uuid> {
+    part_ids
+        .iter()
+        .map(|id| id.as_u128())
+        .reduce(|a, b| a ^ b)
+        .map(Uuid::from_u128)
+}
+
 fn xor_part_ids(part_ids: &Vec<Uuid>) -> Uuid {
     part_ids
         .iter()
         .map(|id| id.as_u128())
         .reduce(|a, b| a ^ b)
         .map(Uuid::from_u128)
-        .expect("part_ids is empty")
+        .expect("xor part ID does not exist")
 }
 
 #[cfg(test)]
@@ -151,13 +177,7 @@ mod tests {
 
     const FOLDER: &str = "/Users/javi/workspace/sources/learn_rust/XORSec/data";
 
-    const EMPTY_COMMON_ARGS: CommonArgs = CommonArgs {
-        magic_number: String::new(),
-        no_verify: false,
-        verbose: 0,
-        progress_bar: false,
-        buffer_size: 0,
-    };
+    const EMPTY_COMMON_ARGS: CommonArgs = CommonArgs::new(String::new(), false, 0, false, 0);
 
     #[test]
     fn test_check_part_ids() {
@@ -221,10 +241,7 @@ mod tests {
 
     #[test]
     fn test_split_and_merge() {
-        let split = SplitArgs {
-            parts: 3,
-            file: format!("{FOLDER}/example1.txt"),
-        };
+        let split = SplitArgs::new(3, format!("{FOLDER}/example1.txt"));
         let parts = split_file(&EMPTY_COMMON_ARGS, &split);
 
         let part_names: Vec<String> = parts
@@ -232,10 +249,7 @@ mod tests {
             .map(|p| p.part_id())
             .map(|id| format!("{FOLDER}/example1.txt_{id}.xorbin"))
             .collect();
-        let merge = MergeArgs {
-            output: format!("{FOLDER}/example2.txt"),
-            files: part_names.clone(),
-        };
+        let merge = MergeArgs::new(format!("{FOLDER}/example2.txt"), part_names.clone());
         merge_files(&EMPTY_COMMON_ARGS, &merge);
 
         for part_name in part_names {
@@ -246,24 +260,24 @@ mod tests {
     #[test]
     #[should_panic(expected = "invalid magic number")]
     fn test_invalid_magic_number() {
-        let merge = MergeArgs {
-            output: format!("{FOLDER}/will-not-exist.txt"),
-            files: vec![
+        let merge = MergeArgs::new(
+            format!("{FOLDER}/will-not-exist.txt"),
+            vec![
                 format!("{FOLDER}/failure1_part1.xorbin").to_string(),
                 format!("{FOLDER}/failure1_part2.xorbin").to_string(),
             ],
-        };
+        );
 
         merge_files(&EMPTY_COMMON_ARGS, &merge);
     }
 
     #[test]
-    #[should_panic(expected = "checksum failed")]
+    #[should_panic(expected = "parts do not add to the original")]
     fn test_failed_checksum() {
-        let merge = MergeArgs {
-            output: format!("{FOLDER}/will-not-exist.txt"),
-            files: vec![format!("{FOLDER}/failure2.xorbin")],
-        };
+        let merge = MergeArgs::new(
+            format!("{FOLDER}/will-not-exist.txt"),
+            vec![format!("{FOLDER}/failure2.xorbin")],
+        );
 
         merge_files(&EMPTY_COMMON_ARGS, &merge);
     }
