@@ -11,35 +11,21 @@ fn main() {
     let cli = Cli::parse();
 
     if cli.common.verbose() > 2 {
-        println!(
-            "magic:{} no-verify:{} verbose:{} progress:{}",
-            cli.common.magic_number(),
-            cli.common.no_verify(),
-            cli.common.verbose(),
-            cli.common.progress_bar()
-        );
+        println!("Using {:?}", cli.common);
     }
 
     match &cli.command {
-        Merge(args) => {
-            if cli.common.verbose() > 1 {
-                println!(
-                    "merge of files [{:?}] into '{}'",
-                    args.files(),
-                    args.output()
-                );
-            }
-            merge_files(&cli.common, args);
-        }
         Split(args) => {
             if cli.common.verbose() > 1 {
-                println!(
-                    "split of file '{:?}' into '{}' parts",
-                    args.file(),
-                    args.parts_count()
-                );
+                println!("Running with {:?}", args);
             }
             split_file(&cli.common, args);
+        }
+        Merge(args) => {
+            if cli.common.verbose() > 1 {
+                println!("Running with {:?}]", args);
+            }
+            merge_files(&cli.common, args);
         }
     }
 }

@@ -24,10 +24,9 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
     let mut xor_buffer: Vec<u8> = vec![0; common_args.buffer_size()];
 
     // logic to split by chunks original_data.file into parts[*].file
-    let progress_bar = match common_args.progress_bar() {
-        true => Some(ProgressBar::new(original_data.content_size())),
-        false => None,
-    };
+    let progress_bar = common_args
+        .progress_bar()
+        .then_some(ProgressBar::new(original_data.content_size()));
     loop {
         let bytes_read = original_data.read(&mut xor_buffer);
         if bytes_read == 0 {
@@ -35,10 +34,9 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
             break;
         }
 
-        match &progress_bar {
-            Some(bar) => bar.inc(bytes_read as u64),
-            None => {}
-        }
+        progress_bar
+            .as_ref()
+            .inspect(|pb| pb.inc(bytes_read as u64));
 
         for i in 1..split_args.parts_count() as usize {
             rng().fill_bytes(&mut part_buffer[..bytes_read]);
@@ -49,10 +47,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
         }
         parts[0].write(&xor_buffer[..bytes_read]);
     }
-    match &progress_bar {
-        Some(bar) => bar.finish(),
-        None => {}
-    }
+    progress_bar.as_ref().inspect(|pb| pb.finish());
 
     parts
 }
@@ -78,10 +73,9 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
     // logic to merge back by chunks all of parts[*].file into original_data.file
     let mut bytes_pending: u64 = parts[0].content_size();
     let mut bytes_read: usize;
-    let progress_bar = match common_args.progress_bar() {
-        true => Some(ProgressBar::new(bytes_pending)),
-        false => None,
-    };
+    let progress_bar = common_args
+        .progress_bar()
+        .then_some(ProgressBar::new(original_data.content_size()));
     while bytes_pending > 0 {
         if bytes_pending >= common_args.buffer_size() as u64 {
             bytes_read = common_args.buffer_size();
@@ -102,15 +96,11 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
         xor_buffer.fill(0);
         bytes_pending -= bytes_read as u64;
 
-        match &progress_bar {
-            Some(bar) => bar.inc(bytes_read as u64),
-            None => {}
-        }
+        progress_bar
+            .as_ref()
+            .inspect(|pb| pb.inc(bytes_read as u64));
     }
-    match &progress_bar {
-        Some(bar) => bar.finish(),
-        None => {}
-    }
+    progress_bar.as_ref().inspect(|pb| pb.finish());
 
     original_data
 }

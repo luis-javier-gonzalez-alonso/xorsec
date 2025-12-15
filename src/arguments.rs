@@ -40,7 +40,7 @@ pub enum Commands {
     Merge(MergeArgs),
 }
 
-#[derive(Args)]
+#[derive(Args, Debug)]
 pub struct CommonArgs {
     /// Magic number used to identify XOR binary files.
     ///
@@ -81,7 +81,7 @@ pub struct CommonArgs {
     buffer_size: usize,
 }
 
-#[derive(Args)]
+#[derive(Args, Debug)]
 pub struct SplitArgs {
     /// Number of parts to split the original file into.
     ///
@@ -93,7 +93,7 @@ pub struct SplitArgs {
     file: String,
 }
 
-#[derive(Args)]
+#[derive(Args, Debug)]
 pub struct MergeArgs {
     /// Name of the merged output file.
     ///
