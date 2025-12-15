@@ -78,6 +78,10 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
     // logic to merge back by chunks all of parts[*].file into original_data.file
     let mut bytes_pending: u64 = parts[0].content_size();
     let mut bytes_read: usize;
+    let progress_bar = match common_args.progress_bar() {
+        true => Some(ProgressBar::new(bytes_pending)),
+        false => None,
+    };
     while bytes_pending > 0 {
         if bytes_pending >= common_args.buffer_size() as u64 {
             bytes_read = common_args.buffer_size();
@@ -97,6 +101,15 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
         original_data.write(&xor_buffer[..bytes_read]);
         xor_buffer.fill(0);
         bytes_pending -= bytes_read as u64;
+
+        match &progress_bar {
+            Some(bar) => bar.inc(bytes_read as u64),
+            None => {}
+        }
+    }
+    match &progress_bar {
+        Some(bar) => bar.finish(),
+        None => {}
     }
 
     original_data
