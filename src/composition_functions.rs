@@ -13,6 +13,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
     for part_id in generate_part_ids(original_data.file_id(), split_args.parts_count()) {
         parts.push(XORBinaryFile::create(
             format!("{}_{}.xorbin", split_args.file(), part_id).as_str(),
+            common_args.magic_number(),
             original_data.file_id().clone(),
             part_id,
             original_data.content_size(),
@@ -64,7 +65,7 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
 
     let mut parts: Vec<XORBinaryFile> = Vec::new();
     for part_name in merge_args.files() {
-        parts.push(XORBinaryFile::load(part_name))
+        parts.push(XORBinaryFile::load(part_name, common_args.magic_number()));
     }
 
     validate_part_ids(&parts).expect("failed verification of parts");
@@ -239,6 +240,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "invalid magic number")]
     fn test_invalid_magic_number() {
+        let common = CommonArgs::new("XORBin".to_string(), false, 0, false, 1024);
         let merge = MergeArgs::new(
             format!("{FOLDER}/will-not-exist.txt"),
             vec![
@@ -247,7 +249,7 @@ mod tests {
             ],
         );
 
-        merge_files(&EMPTY_COMMON_ARGS, &merge);
+        merge_files(&common, &merge);
     }
 
     #[test]

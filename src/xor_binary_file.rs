@@ -7,7 +7,7 @@ const DEFAULT_MAGIC_NUMBER: &[u8] = "XORBin".as_bytes();
 #[derive(Debug)]
 pub struct XORBinaryFile {
     file_name: String,
-    // magic_number: String,
+    magic_number: String,
     file_id: Uuid,
     part_id: Uuid,
     content_size: u64,
@@ -17,17 +17,18 @@ pub struct XORBinaryFile {
 impl XORBinaryFile {
     pub fn create(
         file_name: &str,
+        magic_number: &str,
         file_id: Uuid,
         part_id: Uuid,
         content_size: u64,
     ) -> XORBinaryFile {
         let mut file = File::create(file_name).expect("failed to create file");
 
-        Self::write_metadata(&mut file, file_id, part_id, content_size);
+        Self::write_metadata(&mut file, magic_number, file_id, part_id, content_size);
 
         XORBinaryFile {
             file_name: file_name.to_string(),
-            // magic_number: String::from("XORBin"),
+            magic_number: magic_number.to_string(),
             file_id,
             part_id,
             content_size,
@@ -35,13 +36,13 @@ impl XORBinaryFile {
         }
     }
 
-    pub fn load(file_name: &str) -> XORBinaryFile {
+    pub fn load(file_name: &str, magic_number: &str) -> XORBinaryFile {
         let mut file = File::open(file_name).expect("failed to open file");
-        let (file_id, part_id, content_size) = Self::read_metadata(&mut file);
+        let (file_id, part_id, content_size) = Self::read_metadata(&mut file, magic_number);
 
         XORBinaryFile {
             file_name: file_name.to_string(),
-            // magic_number: String::from("XORBin"),
+            magic_number: magic_number.to_string(),
             file_id,
             part_id,
             content_size,
@@ -73,8 +74,14 @@ impl XORBinaryFile {
         self.content_size
     }
 
-    fn write_metadata(file: &mut File, file_id: Uuid, part_id: Uuid, content_size: u64) {
-        file.write(&DEFAULT_MAGIC_NUMBER)
+    fn write_metadata(
+        file: &mut File,
+        magic_number: &str,
+        file_id: Uuid,
+        part_id: Uuid,
+        content_size: u64,
+    ) {
+        file.write(magic_number.as_bytes())
             .expect("failed to write file");
 
         file.write(file_id.as_bytes().as_ref())
@@ -87,10 +94,12 @@ impl XORBinaryFile {
             .expect("failed to write file");
     }
 
-    fn read_metadata(file: &mut File) -> (Uuid, Uuid, u64) {
-        let mut magic_number: [u8; 6] = [0; 6];
-        file.read(&mut magic_number).expect("failed to read file");
-        if &magic_number != &DEFAULT_MAGIC_NUMBER {
+    fn read_metadata(file: &mut File, magic_number: &str) -> (Uuid, Uuid, u64) {
+        let requested_magic_number = magic_number.to_string();
+        let mut read_magic_number: Vec<u8> = vec![0; magic_number.len()];
+        file.read(&mut read_magic_number)
+            .expect("failed to read file");
+        if String::from_utf8(read_magic_number) != Ok(requested_magic_number) {
             panic!("invalid magic number");
         }
 
@@ -118,9 +127,14 @@ mod tests {
 
     #[test]
     fn test_metadata() {
-        let created =
-            XORBinaryFile::create("/tmp/create-001.xorbin", Uuid::new_v4(), Uuid::new_v4(), 0);
-        let loaded = XORBinaryFile::load("/tmp/create-001.xorbin");
+        let created = XORBinaryFile::create(
+            "/tmp/create-001.xorbin",
+            "XORBin",
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            0,
+        );
+        let loaded = XORBinaryFile::load("/tmp/create-001.xorbin", "XORBin");
 
         println!("{created:?} // {loaded:?}");
 
@@ -130,11 +144,16 @@ mod tests {
 
     #[test]
     fn test_data() {
-        let mut created =
-            XORBinaryFile::create("/tmp/create-002.xorbin", Uuid::new_v4(), Uuid::new_v4(), 5);
+        let mut created = XORBinaryFile::create(
+            "/tmp/create-002.xorbin",
+            "OtherThing",
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            5,
+        );
         created.write("hello".as_bytes());
 
-        let mut loaded = XORBinaryFile::load("/tmp/create-002.xorbin");
+        let mut loaded = XORBinaryFile::load("/tmp/create-002.xorbin", "OtherThing");
 
         println!("{created:?} // {loaded:?}");
 
