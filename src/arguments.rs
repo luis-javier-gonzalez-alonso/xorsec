@@ -1,4 +1,5 @@
 use clap::{ArgAction, Args, Parser, Subcommand};
+use indicatif::{ProgressBar, ProgressStyle};
 
 /// Secure file transfer via XOR‑based split and merge.
 ///
@@ -69,6 +70,12 @@ pub struct CommonArgs {
     #[arg(long, action)]
     progress_bar: bool,
 
+    /// Style of the progress bar.
+    ///
+    /// Fully customisable as per: https://docs.rs/indicatif/latest/indicatif/#templates
+    #[arg(long, default_value = "{wide_bar} {percent} {bytes_per_sec}")]
+    progress_bar_style: String,
+
     /// Size of the I/O buffers used for split / merge operations.
     ///
     /// The program reads from and writes to files in chunks of this many
@@ -114,6 +121,7 @@ impl CommonArgs {
         no_verify: bool,
         verbose: u8,
         progress_bar: bool,
+        progress_bar_style: String,
         buffer_size: usize,
     ) -> Self {
         Self {
@@ -121,6 +129,7 @@ impl CommonArgs {
             no_verify,
             verbose,
             progress_bar,
+            progress_bar_style,
             buffer_size,
         }
     }
@@ -137,8 +146,20 @@ impl CommonArgs {
         self.verbose
     }
 
-    pub fn progress_bar(&self) -> bool {
-        self.progress_bar
+    pub fn progress_bar(&self, content_size: u64) -> Option<ProgressBar> {
+        let progress_bar = self.progress_bar.then_some(ProgressBar::new(content_size));
+
+        match &progress_bar {
+            Some(progress_bar) => {
+                progress_bar.set_style(
+                    ProgressStyle::with_template(self.progress_bar_style.as_str())
+                        .expect("Error creating progress bar with specified style"),
+                );
+            }
+            None => {}
+        }
+
+        progress_bar
     }
 
     pub fn buffer_size(&self) -> usize {

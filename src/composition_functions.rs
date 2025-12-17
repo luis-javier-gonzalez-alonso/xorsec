@@ -1,7 +1,6 @@
 use crate::arguments::{CommonArgs, MergeArgs, SplitArgs};
 use crate::original_data_file::OriginalDataFile;
 use crate::xor_binary_file::XORBinaryFile;
-use indicatif::ProgressBar;
 use rand::{RngCore, rng};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -24,9 +23,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
     let mut xor_buffer: Vec<u8> = vec![0; common_args.buffer_size()];
 
     // logic to split by chunks original_data.file into parts[*].file
-    let progress_bar = common_args
-        .progress_bar()
-        .then_some(ProgressBar::new(original_data.content_size()));
+    let progress_bar = common_args.progress_bar(original_data.content_size());
     loop {
         let bytes_read = original_data.read(&mut xor_buffer);
         if bytes_read == 0 {
@@ -36,7 +33,7 @@ pub(crate) fn split_file(common_args: &CommonArgs, split_args: &SplitArgs) -> Ve
 
         progress_bar
             .as_ref()
-            .inspect(|pb| pb.inc(bytes_read as u64));
+            .inspect(|&pb| pb.inc(bytes_read as u64));
 
         for i in 1..split_args.parts_count() as usize {
             rng().fill_bytes(&mut part_buffer[..bytes_read]);
@@ -73,9 +70,7 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
     // logic to merge back by chunks all of parts[*].file into original_data.file
     let mut bytes_pending: u64 = parts[0].content_size();
     let mut bytes_read: usize;
-    let progress_bar = common_args
-        .progress_bar()
-        .then_some(ProgressBar::new(original_data.content_size()));
+    let progress_bar = common_args.progress_bar(original_data.content_size());
     while bytes_pending > 0 {
         if bytes_pending >= common_args.buffer_size() as u64 {
             bytes_read = common_args.buffer_size();
@@ -98,7 +93,7 @@ pub(crate) fn merge_files(common_args: &CommonArgs, merge_args: &MergeArgs) -> O
 
         progress_bar
             .as_ref()
-            .inspect(|pb| pb.inc(bytes_read as u64));
+            .inspect(|&pb| pb.inc(bytes_read as u64));
     }
     progress_bar.as_ref().inspect(|pb| pb.finish());
 
@@ -160,7 +155,8 @@ mod tests {
 
     const FOLDER: &str = "/Users/javi/workspace/sources/learn_rust/XORSec/data";
 
-    const EMPTY_COMMON_ARGS: CommonArgs = CommonArgs::new(String::new(), false, 0, false, 1024);
+    const EMPTY_COMMON_ARGS: CommonArgs =
+        CommonArgs::new(String::new(), false, 0, false, String::new(), 1024);
 
     // #[test]
     // fn test_check_part_ids() {
@@ -243,7 +239,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "invalid magic number")]
     fn test_invalid_magic_number() {
-        let common = CommonArgs::new("XORBin".to_string(), false, 0, false, 1024);
+        let common = CommonArgs::new("XORBin".to_string(), false, 0, false, String::new(), 1024);
         let merge = MergeArgs::new(
             format!("{FOLDER}/will-not-exist.txt"),
             vec![
